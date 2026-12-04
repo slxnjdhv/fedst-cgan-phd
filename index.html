@@ -109,6 +109,11 @@ input[type=range]{width:100%;height:44px;accent-color:var(--pink)}
 .gridd i{aspect-ratio:1;border-radius:2px;background:#eef2f6}
 .gridd i.ctx{background:#dbe9f8}
 .gridd i.on{background:var(--pink)}
+.arch{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr);gap:clamp(20px,3vw,40px);align-items:center;padding:26px 0;border-top:1px solid var(--rule)}
+.arch:first-of-type{border-top:0}
+@media(max-width:1000px){.arch{grid-template-columns:minmax(0,1fr)}}
+.afig{position:relative;min-height:120px}
+.afig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 footer{background:var(--ink);color:#dfe7f0}
 footer .mute{color:#9fb0c2}
 @media(max-width:600px){body{font-size:16px}table{font-size:14px}th,td{padding:8px 6px}td:first-child{white-space:normal}.bar{grid-template-columns:minmax(6.5em,8em) minmax(0,1fr) 3em;font-size:14px}}
@@ -119,7 +124,7 @@ footer .mute{color:#9fb0c2}
 
 <nav aria-label="Sections"><div class="row">
  <b>FedST-CGAN</b>
- <a href="#system">How it works</a><a href="#model">The model</a><a href="#parts">Components</a><a href="#studies">Objectives and experiments</a><a href="#findings">Findings</a><a href="#fix">The fix</a><a href="#contribution">Contribution</a>
+ <a href="#system">How it works</a><a href="#model">Architecture</a><a href="#parts">Components</a><a href="#studies">Objectives and experiments</a><a href="#findings">Findings</a><a href="#fix">The fix</a><a href="#contribution">Contribution</a>
 </div></nav>
 
 <header class="band">
@@ -158,28 +163,32 @@ footer .mute{color:#9fb0c2}
 
 <section class="band" id="model">
  <div class="wrap">
-  <h2>Inside one organisation: the model</h2>
-  <p>Each organisation runs two neural networks. The <b style="color:var(--pink)">generator</b> writes fake attacks into real, normal traffic. The <b style="color:var(--blue)">detector</b> learns to label every cell of the grid as normal or a type of attack.</p>
-  <div class="pipe" style="margin-top:20px">
-   <div>
-    <div class="lanelab" style="color:var(--pink)">Generator: makes extra attack examples</div>
-    <div class="lane gen" id="laneG">
-     <div class="box"><b>Normal traffic window</b><span>machines × time, from real data</span></div><div class="arr">→</div>
-     <div class="box"><b>Where to attack</b><span>a mask set by burstiness β and contiguity κ</span></div><div class="arr">→</div>
-     <div class="box"><b>Which attack</b><span>attack type + random noise</span></div><div class="arr">→</div>
-     <div class="box"><b>Synthetic attack window</b><span>fake attack cells written into the mask</span></div>
-    </div>
-   </div>
-   <div>
-    <div class="lanelab" style="color:var(--blue)">Detector: learns from real and synthetic windows</div>
-    <div class="lane det" id="laneD">
-     <div class="box"><b>Input window</b><span>real cells + synthetic cells</span></div><div class="arr">→</div>
-     <div class="box"><b>Graph attention</b><span>looks across connected machines</span></div><div class="arr">→</div>
-     <div class="box"><b>Temporal convolution</b><span>looks across time</span></div><div class="arr">→</div>
-     <div class="box"><b>Label every cell</b><span>normal, or which attack</span></div>
-    </div>
-   </div>
-   <p class="small mute">A separate critic network also judges whether generated windows look real, pushing the generator to improve (a GAN).</p>
+  <h2>The architecture, animated</h2>
+  <p>Five diagrams follow one piece of data through the whole system. The moving dot shows what happens, in order; each box lights up as the data reaches it.</p>
+
+  <div class="arch">
+   <div class="atext"><h3>1. From raw traffic to training data</h3><p class="small">Raw network flows (or card transactions) are grouped by machine and 5-second time bin into windows of 32 machines × 32 bins. Attacks are thinned until only 1% remain, the windows are split into train, validation and test sets, and the training windows are dealt out unevenly to the organisations.</p></div>
+   <div class="afig" id="fA"><svg id="dA" role="img" aria-label="Data pipeline diagram"></svg></div>
+  </div>
+
+  <div class="arch">
+   <div class="atext"><h3>2. The generator and critic (the GAN)</h3><p class="small">The generator takes a real normal window, a placement mask from β and κ, and an attack type with random noise. It writes a fake attack into the mask. The critic compares fake windows with real attack windows and sends a score back, so the generator learns to fool it. The fake windows then go to the detector.</p></div>
+   <div class="afig" id="fB"><svg id="dB" role="img" aria-label="GAN training loop diagram"></svg></div>
+  </div>
+
+  <div class="arch">
+   <div class="atext"><h3>3. The detector</h3><p class="small">Each window passes through a feature encoder, then <b>graph attention</b>, where every machine looks at the machines it is linked to, then a <b>temporal convolution</b>, where every machine looks back over earlier time bins. A classifier labels every cell as normal or a type of attack.</p></div>
+   <div class="afig" id="fC"><svg id="dC" role="img" aria-label="Detector architecture diagram"></svg></div>
+  </div>
+
+  <div class="arch">
+   <div class="atext"><h3>4. The server in each round</h3><p class="small">Organisations send model updates, keeping only the largest 10% of values to save traffic. Slow organisations send older updates, which count less (staleness weighting). The server combines them, with a proximal term that keeps everyone close to the shared model, and sends the new shared model back.</p></div>
+   <div class="afig" id="fD"><svg id="dD" role="img" aria-label="Server aggregation diagram"></svg></div>
+  </div>
+
+  <div class="arch">
+   <div class="atext"><h3>5. What went wrong, and the fix</h3><p class="small">A fake cell asked to be "dos_ddos" usually looks like normal traffic. The original design still taught the detector "this is dos_ddos", which is a wrong label. The fix teaches only "this is an attack", so the detector is not misled about the type.</p></div>
+   <div class="afig" id="fE"><svg id="dE" role="img" aria-label="Diagram comparing the original class label with the binary attack label"></svg></div>
   </div>
  </div>
 </section>
@@ -416,9 +425,65 @@ const drawGrid=()=>{const b=+$('beta').value,k=+$('kappa').value;$('bo').textCon
  let h='';for(let n=0;n<NN;n++)for(let t=0;t<TT;t++){const on=nodes.includes(n)&&bins.has(t);h+=`<i class="${on?'on':(rnd()<.4?'ctx':'')}"></i>`}gd.innerHTML=h};
 $('beta').addEventListener('input',drawGrid);$('kappa').addEventListener('input',drawGrid);drawGrid();
 
-/* pipeline glow */
-const lanes=[...document.querySelectorAll('#laneG .box'),...document.querySelectorAll('#laneD .box')];let gi=0;
-if(!reduce)setInterval(()=>{lanes.forEach(b=>b.classList.remove('glow'));lanes[gi%lanes.length].classList.add('glow');gi++},900);
+/* animated architecture diagrams */
+const PINK='#e3446d',BLUE='#1f6fc4',INK='#0b1b2e',GREY='#a6b2bf',RULE='#e2e8ef';
+const icon=(t,x,y,w,h)=>{let s='';const cx=x+w/2,cy=y+h/2;
+ if(t==='flows'){for(let i=0;i<4;i++)s+=`<rect x="${x+4}" y="${y+4+i*7}" width="${w-8-(i%2)*10}" height="4" rx="2" fill="${i===2?PINK:'#b9c6d4'}"/>`}
+ else if(t==='grid'||t==='grid1'||t==='labels'){const c=6,r=4,g=Math.min((w-8)/c,(h-6)/r);for(let i=0;i<r;i++)for(let j=0;j<c;j++){const on=t==='grid'?((i*7+j*5)%9===0):t==='grid1'?(i===1&&j===3):((i*7+j*5)%9===0);const col=t==='labels'?(on?PINK:'#cfe0f3'):(on?PINK:'#cdd6e0');s+=`<rect x="${cx-c*g/2+j*g}" y="${cy-r*g/2+i*g}" width="${g-1.5}" height="${g-1.5}" rx="1" fill="${col}"/>`}}
+ else if(t==='funnel'){s+=`<path d="M${cx-16},${y+4} L${cx+16},${y+4} L${cx+4},${cy+2} L${cx+4},${y+h-4} L${cx-4},${y+h-4} L${cx-4},${cy+2}Z" fill="#cdd6e0"/><circle cx="${cx}" cy="${y+h-8}" r="3" fill="${PINK}"/>`}
+ else if(t==='split'){[[.6,'#9fbfe3'],[.2,'#cdd6e0'],[.2,'#e7b3c1']].reduce((a,[f,c])=>{s+=`<rect x="${x+4+a*(w-8)}" y="${cy-6}" width="${f*(w-8)-2}" height="12" rx="2" fill="${c}"/>`;return a+f},0)}
+ else if(t==='clients'){for(let i=0;i<3;i++)s+=`<rect x="${cx-22+i*16}" y="${cy-8+(i%2)*4}" width="12" height="${10+i*3}" rx="2" fill="${['#9fbfe3','#cdd6e0','#e7b3c1'][i]}"/>`}
+ else if(t==='mask'){const g=Math.min((w-8)/6,(h-6)/4);for(let i=0;i<4;i++)for(let j=0;j<6;j++){const on=i>=1&&i<=2&&j>=2&&j<=4;s+=`<rect x="${cx-3*g+j*g}" y="${cy-2*g+i*g}" width="${g-1.5}" height="${g-1.5}" rx="1" fill="${on?'#fff':'#cdd6e0'}" stroke="${on?PINK:'none'}"/>`}}
+ else if(t==='noise'){for(let i=0;i<9;i++)s+=`<circle cx="${cx-12+(i%3)*12}" cy="${cy-8+Math.floor(i/3)*8}" r="${2+((i*5)%3)}" fill="${i===4?PINK:'#b9c6d4'}"/>`}
+ else if(t==='critic'){s+=`<rect x="${cx-16}" y="${cy-2}" width="10" height="12" fill="${BLUE}" opacity=".7"/><rect x="${cx+6}" y="${cy-10}" width="10" height="20" fill="${PINK}" opacity=".7"/><path d="M${cx-20},${cy+12}H${cx+20}" stroke="${GREY}"/>`}
+ else if(t==='enc'){for(let i=0;i<3;i++)s+=`<rect x="${cx-14+i*10}" y="${cy-12+i*3}" width="8" height="${24-i*6}" rx="2" fill="#9fbfe3"/>`}
+ else if(t==='graph'){const P=[[-16,-8],[0,-12],[16,-6],[-8,10],[12,10]];[[0,1],[1,2],[0,3],[3,4],[2,4],[1,3]].forEach(([a,b],k)=>s+=`<line x1="${cx+P[a][0]}" y1="${cy+P[a][1]}" x2="${cx+P[b][0]}" y2="${cy+P[b][1]}" stroke="${BLUE}" stroke-width="1.5"><animate attributeName="stroke-opacity" values=".2;1;.2" dur="1.6s" begin="${k*.25}s" repeatCount="indefinite"/></line>`);P.forEach(p=>s+=`<circle cx="${cx+p[0]}" cy="${cy+p[1]}" r="3.5" fill="${INK}"/>`)}
+ else if(t==='time'){for(let i=0;i<6;i++)s+=`<circle cx="${cx-20+i*8}" cy="${cy+8}" r="2.5" fill="${INK}"/>`;[[0,2],[2,4],[1,5]].forEach(([a,b],k)=>s+=`<path d="M${cx-20+a*8},${cy+6} Q${cx-20+(a+b)*4},${cy-12} ${cx-20+b*8},${cy+6}" fill="none" stroke="${BLUE}" stroke-width="1.5"><animate attributeName="stroke-opacity" values=".2;1;.2" dur="1.6s" begin="${k*.4}s" repeatCount="indefinite"/></path>`)}
+ else if(t==='compress'){for(let i=0;i<8;i++){const keep=i===1||i===5;s+=`<rect x="${cx-20+i*5.5}" y="${cy+10-(keep?20:6+(i%3)*2)}" width="4" height="${keep?20:6+(i%3)*2}" fill="${keep?PINK:'#dfe5ec'}"/>`}}
+ else if(t==='clock'){s+=`<circle cx="${cx}" cy="${cy}" r="12" fill="none" stroke="${INK}" stroke-width="2"/><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy-8}" stroke="${INK}" stroke-width="2"/><line x1="${cx}" y1="${cy}" x2="${cx+6}" y2="${cy+3}" stroke="${PINK}" stroke-width="2"><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="4s" repeatCount="indefinite"/></line>`}
+ else if(t==='sum'){s+=`<text x="${cx}" y="${cy+8}" text-anchor="middle" style="font-size:24px;font-weight:300;fill:${INK}">Σ</text>`}
+ else if(t==='model'){s+=`<rect x="${cx-16}" y="${cy-12}" width="32" height="24" rx="5" fill="${INK}"/><circle cx="${cx-6}" cy="${cy}" r="3" fill="#fff"/><circle cx="${cx+6}" cy="${cy}" r="3" fill="#fff"/>`}
+ else if(t==='wrong'){s+=`<text x="${cx}" y="${cy+8}" text-anchor="middle" style="font-size:22px;fill:${PINK};font-weight:600">✕</text>`}
+ else if(t==='right'){s+=`<text x="${cx}" y="${cy+8}" text-anchor="middle" style="font-size:22px;fill:${BLUE};font-weight:600">✓</text>`}
+ return s};
+const tones={pink:['#fff7f9','#f3b8c7'],blue:['#f6faff','#b9d3ef'],ink:['#f3f5f8','#c6d0db'],grey:['#fafbfc',RULE]};
+const DIAG={
+ dA:{nodes:{a:['Raw traffic','flows or payments','flows','ink'],b:['Group','machine × 5 s bin','grid1','ink'],c:['Window','32 × 32 cells','grid','blue'],d:['Thin attacks','keep 1%','funnel','pink'],e:['Split','train · val · test','split','ink'],f:['Organisations','uneven shares','clients','blue']},
+  wide:{cols:6,rows:1,pos:{a:[0,0],b:[1,0],c:[2,0],d:[3,0],e:[4,0],f:[5,0]}},mid:{cols:3,rows:2,pos:{a:[0,0],b:[1,0],c:[2,0],d:[2,1],e:[1,1],f:[0,1]}},
+  path:[['a','b'],['b','c'],['c','d'],['d','e'],['e','f']]},
+ dB:{nodes:{n:['Normal window','real traffic','grid1','ink'],m:['Mask','from β, κ','mask','ink'],z:['Attack type','+ noise','noise','ink'],g:['Generator','writes into mask','enc','pink'],f:['Fake window','synthetic attack','grid','pink'],r:['Real attacks','from training data','grid','blue'],c:['Critic','real or fake?','critic','ink'],d:['Detector','learns from it','model','blue']},
+  wide:{cols:4,rows:3,pos:{n:[0,0],m:[0,1],z:[0,2],g:[1,1],f:[2,1],r:[2,0],c:[3,0],d:[3,2]}},mid:{cols:3,rows:4,pos:{n:[0,0],m:[1,0],z:[2,0],g:[1,1],f:[1,2],r:[0,2],c:[0,3],d:[2,3]}},
+  path:[['n','g'],['m','g'],['z','g'],['g','f'],['f','c'],['r','c'],['c','g',1],['f','d']]},
+ dC:{nodes:{i:['Input window','real + fake cells','grid','ink'],e:['Encoder','features per cell','enc','blue'],a:['Graph attention','across machines','graph','blue'],t:['Temporal conv','across time','time','blue'],k:['Classifier','per cell','enc','blue'],o:['Labels','normal or attack type','labels','pink']},
+  wide:{cols:6,rows:1,pos:{i:[0,0],e:[1,0],a:[2,0],t:[3,0],k:[4,0],o:[5,0]}},mid:{cols:3,rows:2,pos:{i:[0,0],e:[1,0],a:[2,0],t:[2,1],k:[1,1],o:[0,1]}},
+  path:[['i','e'],['e','a'],['a','t'],['t','k'],['k','o']]},
+ dD:{nodes:{u1:['Org A update','on time','enc','blue'],u2:['Org B update','on time','enc','blue'],u3:['Org C update','slow, older','enc','pink'],s:['Keep top 10%','smaller messages','compress','ink'],w:['Staleness weight','older counts less','clock','ink'],g:['Combine','average + proximal','sum','ink'],m:['Shared model','sent back to all','model','blue']},
+  wide:{cols:5,rows:3,pos:{u1:[0,0],u2:[0,1],u3:[0,2],s:[1,1],w:[2,1],g:[3,1],m:[4,1]}},mid:{cols:3,rows:3,pos:{u1:[0,0],u2:[1,0],u3:[2,0],s:[1,1],w:[0,2],g:[1,2],m:[2,2]}},
+  path:[['u1','s'],['u2','s'],['u3','s'],['s','w'],['w','g'],['g','m']]},
+ dE:{nodes:{f:['Fake cell','asked: dos_ddos','grid1','pink'],q:['Real-data teacher','what does it look like?','critic','ink'],l:['Looks normal','69 of 100 cells','grid','grey'],o:['Old label: dos_ddos','wrong lesson','wrong','pink'],b:['New label: attack','no wrong type','right','blue']},
+  wide:{cols:4,rows:2,pos:{f:[0,0],q:[1,0],l:[2,0],o:[3,0],b:[3,1]}},mid:{cols:2,rows:3,pos:{f:[0,0],q:[1,0],l:[0,1],o:[1,1],b:[1,2]}},
+  path:[['f','q'],['q','l'],['l','o'],['l','b']]}};
+const clipPt=(a,b)=>{const dx=b.cx-a.cx,dy=b.cy-a.cy,tx=dx?(a.w/2+3)/Math.abs(dx):1e9,ty=dy?(a.h/2+3)/Math.abs(dy):1e9,t=Math.min(tx,ty);return [a.cx+dx*t,a.cy+dy*t]};
+const drawDiag=id=>{const D=DIAG[id],svg=$(id),W=svg.clientWidth;const narrow=W<560,L=W<900?D.mid:D.wide;
+ let cols=L.cols,rows=L.rows,pos=L.pos;if(narrow){const ks=Object.keys(D.nodes);cols=1;rows=ks.length;pos={};ks.forEach((k,i)=>pos[k]=[0,i]);if(id==='dB'){pos={n:[0,0],m:[0,1],z:[0,2],g:[0,3],r:[0,4],f:[0,5],c:[0,6],d:[0,7]}}if(id==='dD'){pos={u1:[0,0],u2:[0,1],u3:[0,2],s:[0,3],w:[0,4],g:[0,5],m:[0,6]}}}
+ const rowH=narrow?78:112,gapX=narrow?0:Math.max(18,W*0.025),H=rows*rowH+12;svg.parentNode.style.height=H+'px';
+ const cw=(W-gapX*(cols-1))/cols,bw=narrow?W-34:cw,bh=rowH-(narrow?14:22),B={};
+ Object.entries(D.nodes).forEach(([k])=>{const [c,r]=pos[k];const x=narrow?16:c*(cw+gapX),y=6+r*rowH;B[k]={x,y,w:bw,h:bh,cx:x+bw/2,cy:y+bh/2}});
+ const n=D.path.length,slot=1.1,T=n*slot+1.4;let s=`<defs><marker id="m${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="${GREY}"/></marker></defs>`;
+ D.path.forEach(([a,b,back],i)=>{const A=B[a],Bb=B[b];let d;
+  if(back){const x1=A.x+A.w*0.5,y1=A.y+A.h,x2=Bb.x+Bb.w*0.5,y2=Bb.y;d=narrow?`M${A.x+A.w},${A.cy} H${W-4} V${Bb.cy} H${Bb.x+Bb.w+2}`:`M${A.x},${A.cy+10} H${Bb.x+Bb.w+16} V${Bb.y-8} H${Bb.cx} V${Bb.y}`;if(!narrow){d=`M${A.x+A.w*0.3},${A.y+A.h} V${Bb.cy} H${Bb.x+Bb.w+2}`}else{d=`M${A.x+A.w},${A.cy} H${W-4} V${Bb.cy} H${Bb.x+Bb.w+2}`}}
+  else{const p=clipPt(A,Bb),q=clipPt(Bb,A);d=`M${p[0]},${p[1]} L${q[0]},${q[1]}`;if(narrow&&A.x===Bb.x&&Math.abs(A.cy-Bb.cy)>rowH*1.5){d=`M${A.x},${A.cy} H5 V${Bb.cy} H${Bb.x-2}`}}
+  s+=`<path id="${id}p${i}" d="${d}" fill="none" stroke="${back?PINK:GREY}" stroke-width="1.6" ${back?'stroke-dasharray="5 4"':''} marker-end="url(#m${id})"/>`});
+ Object.entries(D.nodes).forEach(([k,[t,sub,ic,tone]])=>{const b=B[k],[fill,stroke]=tones[tone];const arrive=D.path.findIndex(p=>p[1]===k&&!p[2]);const st=arrive<0?0:(arrive+1)*slot;
+  s+=`<g><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="1.5">${reduce?'':`<animate attributeName="stroke-width" dur="${T}s" repeatCount="indefinite" values="1.5;1.5;4;1.5;1.5" keyTimes="0;${(Math.max(st-.05,0)/T).toFixed(3)};${(Math.min(st+.25,T-.1)/T).toFixed(3)};${(Math.min(st+.7,T-.05)/T).toFixed(3)};1"/>`}</rect>`;
+  if(narrow){s+=icon(ic,b.x+8,b.y+8,56,b.h-16)+`<text x="${b.x+76}" y="${b.cy-3}" class="lbl">${t}</text><text x="${b.x+76}" y="${b.cy+15}" class="sm">${sub}</text>`}
+  else{const ih=Math.min(34,b.h-44);s+=icon(ic,b.cx-28,b.y+8,56,ih)+`<text x="${b.cx}" y="${b.y+b.h-24}" text-anchor="middle" class="lbl" style="font-size:${cw<130?12.5:14}px">${t}</text><text x="${b.cx}" y="${b.y+b.h-8}" text-anchor="middle" class="sm" style="font-size:${cw<130?11.5:13}px">${sub}</text>`}
+  s+='</g>'});
+ if(!reduce)D.path.forEach((p,i)=>{const a=(i*slot/T).toFixed(3),b=(((i+1)*slot-.1)/T).toFixed(3);
+  s+=`<circle r="6" fill="${p[2]?PINK:(D.nodes[p[1]][3]==='pink'?PINK:BLUE)}" stroke="#fff" stroke-width="2"><animateMotion dur="${T}s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;${a};${b};1" calcMode="linear"><mpath href="#${id}p${i}"/></animateMotion><animate attributeName="opacity" dur="${T}s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;${Math.max(+a-.001,0)};${a};${b};${Math.min(+b+.001,1)};1"/></circle>`});
+ svg.innerHTML=s};
+Object.keys(DIAG).forEach(id=>{const ro=new ResizeObserver(()=>drawDiag(id));ro.observe($(id))});
+
 
 /* bars */
 const bars=(id,rows,max,fmt=v=>v.toFixed(2))=>{$(id).innerHTML=rows.map(r=>`<div class="bar ${r[2]||''}"><span class="l">${r[0]}</span><span class="t"><i style="width:${r[1]/max*100}%"></i></span><span class="v">${fmt(r[1])}</span></div>`).join('')};
