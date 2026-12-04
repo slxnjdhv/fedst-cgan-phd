@@ -114,6 +114,28 @@ input[type=range]{width:100%;height:44px;accent-color:var(--pink)}
 @media(max-width:1000px){.arch{grid-template-columns:minmax(0,1fr)}}
 .afig{position:relative;min-height:120px}
 .afig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.meth{padding:28px 0;border-top:1px solid var(--rule)}
+.meth:first-child{border-top:0}
+.mhead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start}
+.mid{display:inline-grid;place-items:center;min-width:64px;height:40px;padding:0 10px;border-radius:10px;background:var(--ink);color:#fff;font-weight:600;font-size:15px;white-space:nowrap}
+.easy{font-size:18px;font-weight:300;margin:4px 0 0;max-width:70ch}
+.mbody{margin-top:16px}
+.mflow{border:1px solid var(--rule);border-radius:14px;padding:16px;background:#fff}
+.flow{display:flex;flex-wrap:wrap;gap:8px}
+.fs{font:inherit;font-size:14px;min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid var(--rule);background:#fff;color:var(--ink);cursor:pointer;transition:background .3s,color .3s,border-color .3s}
+.fs:hover{border-color:var(--blue)}
+.fs.done{background:var(--blue2);border-color:var(--blue2)}
+.fs.cur{background:var(--blue);color:#fff;border-color:var(--blue)}
+.fs:focus-visible{outline:3px solid var(--blue2)}
+.track{height:4px;background:var(--soft);border-radius:2px;margin:14px 0 10px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--blue);border-radius:2px;transition:width .5s ease}
+.fcap{font-size:17px;margin:0;min-height:2.8em}
+.fcap b{color:var(--blue)}
+.mdet{margin-top:12px}
+.mdet summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--blue);min-height:44px;display:flex;align-items:center}
+table.mt th{width:11em;font-size:14px;color:var(--mute);font-weight:600;white-space:normal}
+table.mt td{font-weight:400;white-space:normal;font-size:15px}
+@media(max-width:600px){.mhead{grid-template-columns:minmax(0,1fr)}.mid{justify-self:start}table.mt th{width:7.5em}}
 footer{background:var(--ink);color:#dfe7f0}
 footer .mute{color:#9fb0c2}
 @media(max-width:600px){body{font-size:16px}table{font-size:14px}th,td{padding:8px 6px}td:first-child{white-space:normal}.bar{grid-template-columns:minmax(6.5em,8em) minmax(0,1fr) 3em;font-size:14px}}
@@ -124,7 +146,7 @@ footer .mute{color:#9fb0c2}
 
 <nav aria-label="Sections"><div class="row">
  <b>FedST-CGAN</b>
- <a href="#system">How it works</a><a href="#model">Architecture</a><a href="#parts">Components</a><a href="#studies">Objectives and experiments</a><a href="#findings">Findings</a><a href="#fix">The fix</a><a href="#contribution">Contribution</a>
+ <a href="#system">How it works</a><a href="#model">Architecture</a><a href="#parts">Components</a><a href="#studies">Objectives and experiments</a><a href="#methodology">Methodology</a><a href="#findings">Findings</a><a href="#fix">The fix</a><a href="#contribution">Contribution</a>
 </div></nav>
 
 <header class="band">
@@ -286,6 +308,15 @@ footer .mute{color:#9fb0c2}
  </div>
 </section>
 
+<section class="band" id="methodology">
+ <div class="wrap">
+  <h2>Methodology for each objective</h2>
+  <p>How each objective was carried out: the procedure step by step, the settings, what was compared, how it was measured and how the results were tested. The highlighted step moves through each procedure in order.</p>
+  <p class="small mute">Shared settings unless stated: 5 organisations, uneven split with Dirichlet α = 0.5, 3 of 5 train per round, 20 rounds × 30 local steps, learning rate 0.001, 1% attacks (ρ = 0.01), β = κ = 0.5. The model kept is the round with the best validation score; results are on the held-out test set.</p>
+  <div id="methList"></div>
+ </div>
+</section>
+
 <section class="band soft" id="findings">
  <div class="wrap">
   <h2>Main findings</h2>
@@ -425,6 +456,77 @@ const drawGrid=()=>{const b=+$('beta').value,k=+$('kappa').value;$('bo').textCon
  let h='';for(let n=0;n<NN;n++)for(let t=0;t<TT;t++){const on=nodes.includes(n)&&bins.has(t);h+=`<i class="${on?'on':(rnd()<.4?'ctx':'')}"></i>`}gd.innerHTML=h};
 $('beta').addEventListener('input',drawGrid);$('kappa').addEventListener('input',drawGrid);drawGrid();
 
+/* methodology */
+const METH=[
+ {id:'Overall',t:'How the whole research works',easy:'Every part of this PhD follows the same loop: ask a clear question, build a fair test, run it many times, measure, check with statistics, then explain what we found and try to fix it.',aim:'Keep every comparison fair and every claim backed by repeated runs and statistics.',
+  flow:[['Ask a question','Write down a clear, testable question, such as “do fake attacks improve detection?”'],['Build a fair test','Give every method the same data, the same settings and the same amount of training.'],['Run it many times','Repeat each experiment with several random seeds.'],['Measure','Score each run on held-out test data the models never saw.'],['Check with statistics','Use statistical tests to separate real effects from chance.'],['Explain and fix','Find out why something failed, then test a fix the same way.']],
+  rows:[['Fair comparison','Same data split, same scarcity, same rounds and steps; centralised runs are compute-matched to federated ones.'],['Model selection','Each run keeps the round with the best validation score; results are always on the separate test set.'],['Repeats','3 to 5 seeds per setting; results reported as mean ± standard deviation and per seed.'],['Honest reporting','Hypotheses were set before the experiments; negative results are reported as found.'],['Reproducibility','Every run is saved with its full settings and a unique key; tables are regenerated by scripts from the raw results.']]},
+ {id:'O1',easy:'Does adding fake attacks make the detector better than ordinary methods? We run a fair race between FedST-CGAN and seven other methods under many conditions.',t:'Parameterised study and comparison with baselines',aim:'Test whether FedST-CGAN beats standard detectors, and how attack scarcity (ρ), burstiness (β) and contiguity (κ) affect it. Tests hypotheses H1, H2 and H4.',
+  flow:[['Set a baseline setting','Start from one standard setting: 1% attacks, medium burstiness and contiguity.'],['Change one knob','Change how rare attacks are (ρ), how bursty (β) and how clustered (κ), one at a time.'],['Train every model','Train FedST-CGAN and seven other models on exactly the same data.'],['Switch parts off','Remove one part of FedST-CGAN at a time to see which parts matter.'],['Repeat','Repeat with different random seeds so one lucky run cannot decide the result.'],['Test the differences','Use statistical tests to check which differences are real and not chance.']],
+  rows:[['Data','ToN_IoT (intrusion, 8 classes) and IEEE-CIS (fraud, 2 classes), each with 5 organisations.'],
+   ['Factors','Scarcity ρ ∈ {0.1%, 0.3%, 1%, natural}; β ∈ {0, 0.5, 1}; κ ∈ {0, 0.5, 1}. Reference point ρ = 1%, β = κ = 0.5; stress point ρ = 0.1%.'],
+   ['Compared','FedST-CGAN; the same detector without the GAN; FedAvg ST-CGAN; centralised ST-CGAN; XGBoost; STGCN; STGCN + SMOTE rows; STGCN + cWGAN-GP rows.'],
+   ['Ablations','At the stress point, remove one component each: focal loss, L<sub>θ</sub>, moment matching, graph attention, temporal convolution, staleness discount, proximal term; also an i.i.d. placement and a joint model across both domains.'],
+   ['Repeats','3 seeds for most cells (2 or 1 for minor cells), then seeds 3 and 4 added in E11. 218 runs, then 96 more.'],
+   ['Measures','Macro-F1 (main), AUPRC, fraud-class F1.'],
+   ['Statistics','Wilcoxon signed-rank tests over 24 paired (domain, ρ, seed) results with Holm correction; two-way ANOVA on ranked F1 for ρ and β; F1 slope per decade of ρ, paired by seed. An ablation counts only if the mean drop is over 1 point and most seeds drop.']]},
+ {id:'O2',easy:'Before any race, we build the track: one set of code and data that every experiment uses in the same way.',t:'Core pipeline and data',aim:'Build one tested code base that every other objective runs on, so all results are comparable and reproducible.',
+  flow:[['Load raw data','Read the raw network flows and card transactions.'],['Make grids','Group them into windows of machines × 5-second time bins, and link related machines into a graph.'],['Split fairly','Split into train, validation and test so every attack type appears in each.'],['Make attacks rare','Remove attacks until only 1% are left, to match the real problem.'],['Share out','Give each organisation an uneven share of the data, as in real life.'],['Train and save','Train, and save every run with a unique key so nothing is lost or repeated.']],
+  rows:[['Data build','Group raw records by node (top-31 IP addresses plus "other", or 32 card regions) and 5-second bin; 32 bins per window; link nodes with a k-nearest-neighbour graph on traffic counts.'],
+   ['Split','A class-complete split (60/20/20 in chunks) so every attack type appears in train, validation and test.'],
+   ['Scarcity','Attack episodes are removed until the target share ρ is reached; the real share is stored with each run.'],
+   ['Clients','A Dirichlet split shares windows unevenly between organisations (smaller α = more uneven).'],
+   ['Models','Generator, separate critic and detector; federated loop with plug-in aggregation and client hooks; baselines; metrics.'],
+   ['Running','Each run is described by a settings record and saved with a unique key, so interrupted runs resume without repeating work. One shared GPU lock lets experiments take turns.'],
+   ['Checks','A small "smoke" profile tests every path quickly before long runs.']]},
+ {id:'O3',easy:'Are the fake attacks any good? We check whether they look like real attacks and land where they were asked to go.',t:'Audit of the synthetic attacks',aim:'Check whether generated attacks follow the requested placement, whether they are realistic, and whether they help catch unseen attack families (H3).',
+  flow:[['Train the generator','Train the generator in the standard setting.'],['Ask for attacks','Ask it for attacks with each burstiness and contiguity setting.'],['Read them back','Use an independent checker to measure the burstiness and contiguity it actually produced.'],['Compare with best case','Compare with the best a perfect generator could score, to see how far off it is.'],['Hide an attack type','Train without one attack family and check whether the detector still catches it.'],['Stress test','Plant attacks in many patterns and see which patterns the detector misses.']],
+  rows:[['Generators','Trained at the reference point, seeds 0 to 2, both domains.'],
+   ['Control audit','For each β, κ ∈ {0, 0.5, 1}: generate 96 windows, then recover β and κ using an independent own-cell teacher (no neighbour features, so it cannot leak), burst detection and a pairwise edge-density statistic with detector-matched calibration.'],
+   ['Reference floors','The same estimators applied to the true placed nodes, and to the true mask corrupted by a detector with the measured error rates. These show the best achievable error.'],
+   ['Unseen families (LOAFO)','For each of 7 intrusion families: train and validate without it, then measure recall on it at the threshold giving 1% false alarms. FedST-CGAN seeds 0 and 1, other models 0 to 2.'],
+   ['Stress test','A no-GAN detector scored on 64 scenes per grid point: β, κ ∈ {0, 0.25, 0.5, 0.75, 1} × 1, 2, 5 or 10 attacked nodes; generated scenes vs real attack cells pasted into the same mask.'],
+   ['Measures','Error between requested and recovered β, κ; teacher recall inside the mask; recall at 1% false alarms.']]},
+ {id:'O4',easy:'What does working together cost? We compare sharing models with pooling data, and check that the detector is fast and light enough for small devices.',t:'Federation cost, communication and edge latency',aim:'Measure what federated training costs compared with pooling the data (H4), how unevenness and compression affect it, and whether the detector is fast enough for edge devices.',
+  flow:[['Pool vs share','Train once with all data pooled, and once federated, with the same compute.'],['Two ways to combine','Combine updates by simple averaging (FedAvg) or by FedST’s weighted method.'],['Make it uneven','Give organisations more or less similar data, and add 10 or 20 organisations.'],['Send less','Send only the largest 5% or 10% of each update and count the bytes.'],['Time it','Time how long one window takes on a single phone-class processor core.'],['Make it smaller','Try a faster equivalent layer, 8-bit numbers and a smaller student model.']],
+  rows:[['Federation cost','Centralised (all data pooled, compute-matched) vs federated, with FedST aggregation (proximal μ = 0.01, staleness a = 0.5) and with FedAvg; detector with and without the GAN; 3 seeds. Gap per seed with 95% confidence interval.'],
+   ['Unevenness','α ∈ {0.1, 0.5, 5}; validation F1 tracked every round to compare convergence.'],
+   ['More clients (E10)','10 and 20 organisations, α ∈ {0.1, 0.5, IID}, with a centralised reference given the same compute.'],
+   ['Communication','Top-s sparsification with s ∈ {5%, 10%, 100%} and error feedback; bytes counted per client per round.'],
+   ['Latency','One window (32 nodes × 32 bins), batch 1, 300 timed passes after 30 warm-up passes; median and 95th percentile on 1 CPU thread, all cores and the M1 GPU.'],
+   ['Model variants','As trained; temporal convolution rewritten as an equivalent linear layer; INT8 quantisation; a distilled student with at most a quarter of the parameters.']]},
+ {id:'O5',easy:'Can we keep each organisation’s data private and stop cheaters? We add privacy noise and simulate organisations that send poisoned updates.',t:'Privacy and robustness to malicious clients',aim:'Test whether training can be made differentially private, and which aggregation rules resist poisoned updates.',
+  flow:[['Limit each update','Cap how big any one organisation’s update can be.'],['Add noise','Add random noise so no single organisation can be identified.'],['Measure privacy','Calculate ε, the privacy level: lower means more private.'],['Add bad clients','Make 1 or 2 of the 5 organisations send poisoned updates.'],['Defend','Combine updates with defences that ignore suspicious values.'],['Compare','Compare accuracy with plain averaging, with and without attacks.']],
+  rows:[['Privacy','Client-level DP-FedAvg: clip each update to norm C = 0.341 (median honest norm), add Gaussian noise σ ∈ {0.5, 1, 3}; ε from a Rényi DP accountant at δ = 10⁻⁵ (ε ≈ 90, 30, 7.5).'],
+   ['Robust rules','Krum, Multi-Krum (keeps n − f), coordinate-wise trimmed mean (drops f per side) and median, each keeping the staleness weights.'],
+   ['Attacks','Label flip (bad clients relabel all attacks as normal) and scaled update (flipped update × 5); 1 or 2 bad clients out of 5.'],
+   ['Setting','No-GAN detector on intrusion; all 5 clients every round so each rule sees every update.'],
+   ['Checks','30 unit tests: privacy formula against numerical integration, noise scale, outlier rejection, a toy federated problem.'],
+   ['Repeats and measures','3 seeds, 75 runs; macro-F1 and AUPRC; how often Krum picks a bad client compared with chance.']]},
+ {id:'E9–E13',easy:'Extra checks an examiner would ask for: new data, more organisations, more repeats and new features.',t:'Extra experiments',aim:'Answer the questions an examiner is likely to ask: does it generalise, does it scale, is it stable, can it be improved with better features.',
+  flow:[['New dataset','Repeat the main test on UNSW-NB15, a dataset never used before.'],['More organisations','Repeat the federation test with 10 and 20 organisations.'],['More repeats','Add two more random seeds to the main study.'],['Better fraud features','Add card-history features to the fraud data.'],['Unseen product','Hide one product type and test fraud detection on it.']],
+  rows:[['E9 UNSW-NB15','Built from the four raw flow files exactly like ToN_IoT (32 IP nodes, 41 features, 9 attack types). Reference comparison over 3 seeds plus LOAFO over 8 families with 2 seeds. Known label-leaking columns removed.'],
+   ['E10 More clients','As O4, with 10 and 20 organisations; no-GAN seeds 0 and 1, GAN seed 0 (seed 1 now running).'],
+   ['E11 More seeds','Seeds 3 and 4 added to the O1 grid.'],
+   ['E12 Fraud features','Per-card history features added to IEEE-CIS; XGBoost, no-GAN and FedST-CGAN at every scarcity level.'],
+   ['E13 Unseen product','One fraud product category held out of training; recall on it vs on seen products.']]},
+ {id:'DIAG',easy:'Why did the fake attacks not help, and can we fix it? We examine the fakes closely, then change one thing at a time.',t:'Why it fails, and testing fixes',aim:'Find out what is wrong with the generated attacks, then test whether changing how the detector uses them removes the harm.',
+  flow:[['Make fake attacks','Generate over 4,000 fake attack cells exactly as in training.'],['Fake or real?','Train a classifier to tell fake from real. If it always can, the fakes are unrealistic.'],['Right type?','Ask a model trained on real data what type each fake attack looks like.'],['Learn from fakes only','Train a detector on fake attacks only and test it on real ones.'],['Change one thing','Change one training setting, such as the label used for fakes.'],['Retrain and compare','Retrain and compare with the original. Did the harm go away?']],
+  rows:[['Samples','The O3 generators, 200 windows each, about 4,100 to 4,800 fake attack cells per run, generated exactly as in training.'],
+   ['Realism tests','Precision and coverage (do fakes fall where real attacks are), a classifier two-sample test (can a classifier tell fake from real), per-feature distance and out-of-range share.'],
+   ['Class check','A classifier trained on real data labels each fake cell; we count how often it agrees with the requested attack type.'],
+   ['Usefulness','Train XGBoost on fake attacks only, on real only, and on both, then test on real data; also adding 1×, 3× and 10× fake cells.'],
+   ['Fix test','Same setting as O3, one change at a time: binary "attack" label, lower fake share (20% to 5%), clipping to real ranges, all combined. Seeds 0 to 2 done; 3 and 4 running.'],
+   ['Running now','A conditional VAE in place of the GAN, the binary label on UNSW-NB15, and FedProx baselines, with paired significance tests.']]}];
+$('methList').innerHTML=METH.map((m,mi)=>`<div class="meth"><div class="mhead"><span class="mid">${m.id}</span><div><h3>${m.t}</h3><p class="easy">${m.easy}</p></div></div>
+ <div class="mbody"><div class="mflow"><div class="flow" id="fl${mi}">${m.flow.map((f,i)=>`<button type="button" class="fs" data-i="${i}">${i+1}. ${f[0]}</button>`).join('')}</div>
+ <div class="track"><i id="tr${mi}"></i></div><p class="fcap" id="fc${mi}" aria-live="polite"></p></div>
+ <details class="mdet"><summary>Technical details</summary><div class="scroll"><table class="mt"><tbody>${m.rows.map(r=>`<tr><th scope="row">${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</tbody></table></div><p class="small mute" style="margin:8px 0 0"><b>Aim:</b> ${m.aim}</p></details></div></div>`).join('');
+const fst=METH.map(()=>({i:0,pin:false}));
+const showF=mi=>{const m=METH[mi],st=fst[mi],bs=document.querySelectorAll(`#fl${mi} .fs`);bs.forEach((b,i)=>{b.classList.toggle('cur',i===st.i);b.classList.toggle('done',i<st.i);b.setAttribute('aria-pressed',String(i===st.i&&st.pin))});
+ $('tr'+mi).style.width=((st.i+1)/m.flow.length*100)+'%';$('fc'+mi).innerHTML=`<b>Step ${st.i+1} of ${m.flow.length}:</b> ${m.flow[st.i][1]}`};
+METH.forEach((m,mi)=>{showF(mi);document.querySelectorAll(`#fl${mi} .fs`).forEach(b=>b.addEventListener('click',()=>{fst[mi].i=+b.dataset.i;fst[mi].pin=true;showF(mi)}))});
+if(!reduce)setInterval(()=>{METH.forEach((m,mi)=>{if(!fst[mi].pin){fst[mi].i=(fst[mi].i+1)%m.flow.length;showF(mi)}})},2600);
 /* animated architecture diagrams */
 const PINK='#e3446d',BLUE='#1f6fc4',INK='#0b1b2e',GREY='#a6b2bf',RULE='#e2e8ef';
 const icon=(t,x,y,w,h)=>{let s='';const cx=x+w/2,cy=y+h/2;
