@@ -95,6 +95,20 @@ td:first-child{font-weight:600;white-space:nowrap}
 .key span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--c)}
 .pairs{display:grid;gap:14px;margin-top:6px}
 .pair .nm{font-weight:600;font-size:15px;margin-bottom:4px}
+.studies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:860px){.studies{grid-template-columns:minmax(0,1fr)}}
+.st{border:1px solid var(--rule);border-radius:14px;padding:18px 20px;background:#fff}
+.st h4{margin:0 0 10px;font-size:18px;font-weight:600;letter-spacing:-.01em}
+.st h4 span{display:inline-block;min-width:3.2em;color:var(--blue)}
+.st dl{margin:0;display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:6px 12px;font-size:15px}
+.st dt{color:var(--mute);font-size:14px;padding-top:1px}
+.st dd{margin:0}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr) 3em;gap:8px 12px;align-items:center;margin:6px 0;font-size:15px}
+input[type=range]{width:100%;height:44px;accent-color:var(--pink)}
+.gridd{display:grid;gap:2px;margin-top:6px}
+.gridd i{aspect-ratio:1;border-radius:2px;background:#eef2f6}
+.gridd i.ctx{background:#dbe9f8}
+.gridd i.on{background:var(--pink)}
 footer{background:var(--ink);color:#dfe7f0}
 footer .mute{color:#9fb0c2}
 @media(max-width:600px){body{font-size:16px}table{font-size:14px}th,td{padding:8px 6px}td:first-child{white-space:normal}.bar{grid-template-columns:minmax(6.5em,8em) minmax(0,1fr) 3em;font-size:14px}}
@@ -105,7 +119,7 @@ footer .mute{color:#9fb0c2}
 
 <nav aria-label="Sections"><div class="row">
  <b>FedST-CGAN</b>
- <a href="#system">How it works</a><a href="#model">The model</a><a href="#studies">What we tested</a><a href="#findings">Findings</a><a href="#fix">The fix</a><a href="#contribution">Contribution</a>
+ <a href="#system">How it works</a><a href="#model">The model</a><a href="#parts">Components</a><a href="#studies">Objectives and experiments</a><a href="#findings">Findings</a><a href="#fix">The fix</a><a href="#contribution">Contribution</a>
 </div></nav>
 
 <header class="band">
@@ -170,7 +184,66 @@ footer .mute{color:#9fb0c2}
  </div>
 </section>
 
-<section class="band soft" id="studies">
+<section class="band soft" id="parts">
+ <div class="wrap">
+  <h2>Every component, explained</h2>
+  <p>The system has many parts. Here is what each one is, in plain words, and the settings we used.</p>
+
+  <h3 style="margin-top:26px">1. The data</h3>
+  <div class="three">
+   <div class="card"><h3>ToN_IoT</h3><p class="small">Network traffic from an Internet-of-Things testbed. Seven attack families: backdoor, denial of service, injection, man-in-the-middle, password, ransomware and scanning. 1,506 windows.</p></div>
+   <div class="card"><h3>IEEE-CIS Fraud</h3><p class="small">Real card transactions from an e-commerce company. One attack class, fraud, about 5.5% of cells. Nodes are 32 billing regions, linked when they share cards. 38 features per cell.</p></div>
+   <div class="card"><h3>UNSW-NB15</h3><p class="small">A second intrusion dataset, built from 2.5 million raw network flows. Nine attack types. 543 windows, 41 features. Used to check that results hold on new data.</p></div>
+  </div>
+
+  <h3 style="margin-top:30px">2. Turning traffic into a grid</h3>
+  <div class="two">
+   <div>
+    <p class="small"><b>Nodes</b> are machines (the 31 busiest IP addresses plus one "other"), or card regions for fraud. Nodes that talk to each other a lot are linked in a <b>graph</b>.</p>
+    <p class="small"><b>Time</b> is cut into 5-second bins; one <b>window</b> holds 32 bins. Each <b>cell</b> (one node in one time bin) holds that node's traffic summary: bytes, packets, durations, ports, protocols and so on.</p>
+    <p class="small">Every cell gets a label: normal, or which attack. The data is split into training, validation and test windows (60/20/20) so every attack type appears in each part.</p>
+    <p class="small"><b>Scarcity ρ:</b> we remove attack cells until only 1% of training cells are attacks (ρ = 0.01). We also tested 0.1%, 0.3% and the natural rate (about 6%).</p>
+   </div>
+   <div class="card">
+    <p class="small" style="margin:0 0 4px"><b>Try it:</b> where the generator places attacks</p>
+    <p class="small mute" style="margin:0">β = burstiness (spread out or packed in time). κ = contiguity (scattered or neighbouring machines). Rows are machines, columns are time bins.</p>
+    <div class="ctl"><label for="beta">β burstiness</label><input id="beta" type="range" min="0" max="1" step=".25" value=".5"><output id="bo">0.50</output></div>
+    <div class="ctl"><label for="kappa">κ contiguity</label><input id="kappa" type="range" min="0" max="1" step=".25" value=".5"><output id="ko">0.50</output></div>
+    <div class="gridd" id="gd" aria-label="Placement grid, machines by time"></div>
+    <div class="key"><span style="--c:var(--pink)">fake attack cell</span><span style="--c:#dbe9f8">real normal traffic</span></div>
+   </div>
+  </div>
+
+  <h3 style="margin-top:30px">3. The networks inside each organisation</h3>
+  <div class="three">
+   <div class="card"><h3 style="color:var(--pink)">Generator</h3><p class="small">Takes a real normal window, a placement mask (from β and κ), an attack type and random noise. It writes fake attack features only inside the mask and leaves the rest untouched. It uses the same graph and time layers as the detector.</p></div>
+   <div class="card"><h3>Critic</h3><p class="small">A separate network that scores how real a window looks (a Wasserstein GAN with gradient penalty). The generator learns by trying to fool it. Two extra losses help: <b>moment matching</b> (fake features should have the same averages as real ones) and <b>L<sub>θ</sub></b> (the placement β, κ should be recoverable from the fake window).</p></div>
+   <div class="card"><h3 style="color:var(--blue)">Detector</h3><p class="small">Labels every cell. Layers: a feature encoder, <b>graph attention</b> (each machine looks at its neighbours), a gated <b>temporal convolution</b> (each machine looks back in time), then a classifier. It uses a <b>focal loss</b> with class-balanced weights so rare attacks count more. Fake cells are added until 20% of its training cells are attacks.</p></div>
+  </div>
+
+  <h3 style="margin-top:30px">4. Training together (federated learning)</h3>
+  <div class="three">
+   <div class="card"><h3>Clients and rounds</h3><p class="small">5 organisations (also 10 and 20 in E10). Data is split unevenly between them with a Dirichlet split: α = 0.1 is very uneven, α = 0.5 medium, IID even. Each round, 3 of 5 train for 30 steps; 20 rounds in total.</p></div>
+   <div class="card"><h3>FedAvg vs FedST aggregation</h3><p class="small"><b>FedAvg</b> simply averages the updates. <b>FedST</b> adds a <b>proximal term</b> (μ = 0.01, keeps local models close to the shared one) and a <b>staleness discount</b> (a = 0.5): slow clients that send old updates count less. 30% of clients are simulated as slow.</p></div>
+   <div class="card"><h3>Smaller messages</h3><p class="small"><b>Top-s sparsification</b> sends only the largest 5% or 10% of each update; the rest is carried to the next round (error feedback). The full update is 0.84 MB; a detector-only update is 0.25 MB.</p></div>
+  </div>
+
+  <h3 style="margin-top:30px">5. Privacy and defence against bad clients</h3>
+  <div class="three">
+   <div class="card"><h3>Differential privacy</h3><p class="small">Each update is clipped to a maximum size, then random Gaussian noise is added to the sum. ε measures privacy: lower is more private. We tested ε ≈ 90, 30 and 7.5.</p></div>
+   <div class="card"><h3>Robust aggregation</h3><p class="small"><b>Krum</b> picks the one update closest to the others. <b>Multi-Krum</b> averages several such updates. <b>Trimmed mean</b> drops the highest and lowest values of each number before averaging.</p></div>
+   <div class="card"><h3>Poisoning attacks</h3><p class="small"><b>Label flip:</b> a bad client relabels all its attacks as normal. <b>Scaled update:</b> it also multiplies its update by 5 to take over the model. We tested 1 and 2 bad clients out of 5.</p></div>
+  </div>
+
+  <h3 style="margin-top:30px">6. What we compared against, and how we scored</h3>
+  <div class="two">
+   <div class="card"><h3>Baselines</h3><p class="small"><b>XGBoost:</b> a strong tree model on single cells. <b>STGCN:</b> a standard spatio-temporal graph network, trained centrally. <b>SMOTE rows</b> and <b>cWGAN-GP rows:</b> STGCN with extra attack rows made by interpolation or by a simple GAN. <b>No-GAN detector:</b> FedST-CGAN with the generator switched off, the most direct test of whether the generator helps. Also <b>FedAvg ST-CGAN</b> and <b>centralised ST-CGAN</b>.</p></div>
+   <div class="card"><h3>Scores</h3><p class="small"><b>Macro-F1:</b> F1 (balance of catching attacks and avoiding false alarms) averaged over every class, so rare attacks count as much as common ones. Our main score. <b>AUPRC:</b> how well attacks are ranked above normal traffic. <b>Recall at 1% false alarms:</b> share of attacks caught when only 1 in 100 normal cells is flagged. <b>Leave-one-family-out (LOAFO):</b> train without one attack family, then test whether it is still caught. Results are averaged over several random seeds.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="studies">
  <div class="wrap">
   <h2>What we tested</h2>
   <p>Three public datasets: <b>ToN_IoT</b> (network intrusion), <b>IEEE-CIS</b> (card fraud) and <b>UNSW-NB15</b> (network intrusion). In total 860 training runs on one GPU.</p>
@@ -186,10 +259,25 @@ footer .mute{color:#9fb0c2}
     <tr><td>DIAG</td><td>Why does it fail, and can we fix it?</td><td>Fake attacks are mislabelled; a binary label fixes the damage</td></tr>
    </tbody>
   </table></div>
+
+  <h3 style="margin-top:34px">Each study in detail</h3>
+  <p class="small mute">Goal, what we did, what we found, and what it means.</p>
+  <div class="studies" id="stCards"></div>
+  <h3 style="margin-top:34px">The four hypotheses we set out to test</h3>
+  <div class="scroll"><table>
+   <thead><tr><th>Hypothesis</th><th>In plain words</th><th>Result</th></tr></thead>
+   <tbody>
+    <tr><td>H1</td><td>Accuracy drops when attacks get rarer, but less for FedST-CGAN than for STGCN</td><td>Partly: the drop is real, the smaller drop is not shown</td></tr>
+    <tr><td>H2</td><td>The focal loss and the L<sub>θ</sub> loss each add more than 1 point</td><td>Partly: L<sub>θ</sub> matters on intrusion (13.5 points), focal loss does not</td></tr>
+    <tr><td>H3</td><td>Catches unseen attack families better than row-level augmentation</td><td>Not supported: 0.63 vs 0.74 to 0.78 recall</td></tr>
+    <tr><td>H4</td><td>Federated training within 1.5 points of pooled training</td><td>Holds on fraud, fails on intrusion (about 9 to 25 points)</td></tr>
+   </tbody>
+  </table></div>
+  <p class="small mute" style="margin-top:14px">How it was run: one Apple M1 laptop GPU shared between all experiments through a lock, so only one model trained at a time; runs restart automatically after a reboot and skip finished work. 860 runs in total.</p>
  </div>
 </section>
 
-<section class="band" id="findings">
+<section class="band soft" id="findings">
  <div class="wrap">
   <h2>Main findings</h2>
 
@@ -220,7 +308,7 @@ footer .mute{color:#9fb0c2}
  </div>
 </section>
 
-<section class="band soft" id="fix">
+<section class="band" id="fix">
  <div class="wrap two">
   <div>
    <h2>The cause, and the fix</h2>
@@ -235,7 +323,7 @@ footer .mute{color:#9fb0c2}
  </div>
 </section>
 
-<section class="band" id="contribution">
+<section class="band soft" id="contribution">
  <div class="wrap">
   <h2>What this PhD contributes</h2>
   <div class="three">
@@ -301,6 +389,32 @@ STEPS.forEach((_,i)=>$('st'+i).addEventListener('click',()=>{auto=false;clearInt
 $('stAll').addEventListener('click',()=>{auto=false;clearInterval(timer);go(-1)});
 const roSys=new ResizeObserver(drawSys);roSys.observe(sys);
 if(auto)timer=setInterval(()=>{if(auto)go((cur+1)%STEPS.length)},3800);
+
+
+/* study cards */
+const ST=[
+ ['O1','Main comparison','Does FedST-CGAN beat standard detectors, and how do scarcity, burstiness and contiguity matter?','218 runs on intrusion and fraud: 4 scarcity levels, β and κ from 0 to 1, component removals (ablations), 3 seeds, statistical tests.','FedST-CGAN never beat the best baseline (0 of 4). Intrusion: 0.51 vs 0.76 for SMOTE + STGCN. Fraud gaps were small. β and κ had no measurable effect.','The generator did not deliver the gain the design promised. This became the central question of the thesis.'],
+ ['O2','Core pipeline','Build one reliable code base for every experiment.','Wrote the fedst package: data builders, the generator, critic, detector, federated loop, baselines and metrics. Fixed a data split so every attack type appears in train, validation and test.','All later studies run from the same code with settings, not code copies.','Results are comparable across studies and reproducible.'],
+ ['O3','Synthetic data audit','Do generated attacks follow the requested placement, and are they realistic?','Measured β and κ back from generated windows, tested unseen attack families (LOAFO) and built a stress test with generated vs real pasted attacks.','The placement is always right, but only 38 to 56% of fake cells look like attacks. Generated attacks were easier to catch than real ones.','Fake attacks are unusual, not realistic. Real attacks pasted under controlled placement make a better stress test.'],
+ ['O4','Federation and edge','What does federated training cost, how much traffic does it need, and can it run on small devices?','Compared federated vs pooled training, uneven splits, update compression, and timed the detector on one ARM core.','Intrusion lost about 9 points from federating; fraud lost none on F1. Top-10% updates cut traffic 17×. One change made the detector 5× faster: 9 ms per window.','Federation has a real cost on intrusion; deployment on edge hardware is practical.'],
+ ['O5','Privacy and poisoning','Can training be private and survive malicious clients?','Added differential privacy and Krum, Multi-Krum and trimmed mean; attacked with 1 or 2 bad clients out of 5. 75 runs.','With 5 clients, privacy noise destroys accuracy (0.59 to 0.31 even at weak privacy). Krum fails; only trimmed mean helps, and only against scaled updates.','Strong privacy needs many more clients; a simple trimmed mean is the sensible default.'],
+ ['E9','Second intrusion dataset','Do the results hold beyond ToN_IoT?','Built UNSW-NB15 from 2.5 million raw flows in the same way and reran the main comparison and LOAFO. 82 runs.','FedST-CGAN was lower than the no-GAN detector on every seed (0.19 vs 0.37) and lowest on unseen families.','The negative result is general, and even stronger on new data.'],
+ ['E10','More organisations','Does the picture change with 10 or 20 clients?','Repeated O4 with 10 and 20 clients and three levels of unevenness.','The federated gap on intrusion grows to 22 to 25 points. FedST-CGAN beat FedAvg in two very uneven cases (0.687 vs 0.515), on one seed.','More clients make federation harder. The FedST-CGAN win is a lead being checked with more runs.'],
+ ['E11','More seeds','Are the O1 results stable?','Added seeds 3 and 4 to the main grid. 96 runs.','More repeats for the O1 comparisons.','Strengthens the statistics behind O1.'],
+ ['E12','Fraud history features','Do card-history features help the fraud detector?','Added per-card history features and reran fraud at every scarcity level. 60 runs.','No help: the no-GAN detector went from 0.650 to 0.644, slightly worse when fraud was rare.','Fraud is limited by how separable single transactions are, not by missing history.'],
+ ['E13','Unseen fraud product','Can models catch fraud on a product type they never saw?','Held out one product category from training. 40 runs.','Every model nearly failed (recall 0.004 to 0.048, against 0.08 to 0.15 on seen products). FedST-CGAN was lowest.','Generalising to new fraud types remains an open problem.'],
+ ['DIAG','Why it fails','What is wrong with the generated attacks?','Compared fake and real cells with realism tests: a classifier test (C2ST), precision and coverage, a teacher trained on real data, and training only on fake data.','A classifier tells fake from real 100% of the time. Only 6 of 100 fake attacks look like the requested type; 69 look normal. On intrusion 43% of values are outside any real range.','The detector is taught wrong labels on unrealistic data. That explains the losses.'],
+ ['FIX','Testing fixes','Can changing how the detector uses fake data remove the harm?','Changed one thing at a time: binary "attack" label, lower fake share (20% to 5%), clipping to real ranges, and all combined. 3 seeds.','Binary label improved intrusion on every seed (0.505 to 0.589). Lower share improved fraud on every seed. Clipping made things worse.','The cause is confirmed by intervention. More seeds, a VAE generator and FedProx baselines are running until about 8 December.']];
+$('stCards').innerHTML=ST.map(r=>`<div class="st"><h4><span>${r[0]}</span>${r[1]}</h4><dl><dt>Goal</dt><dd>${r[2]}</dd><dt>What we did</dt><dd>${r[3]}</dd><dt>Found</dt><dd>${r[4]}</dd><dt>Meaning</dt><dd>${r[5]}</dd></dl></div>`).join('');
+
+/* placement demo */
+const gd=$('gd'),NN=12,TT=32;gd.style.gridTemplateColumns=`repeat(${TT},minmax(0,1fr))`;
+let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+const drawGrid=()=>{const b=+$('beta').value,k=+$('kappa').value;$('bo').textContent=b.toFixed(2);$('ko').textContent=k.toFixed(2);sd=11;
+ const nodes=[Math.floor(rnd()*NN)];while(nodes.length<4){const last=nodes[nodes.length-1];const nb=(last+(rnd()<.5?1:-1)+NN)%NN;const c=rnd()<k?nb:Math.floor(rnd()*NN);if(!nodes.includes(c))nodes.push(c)}
+ const bins=new Set(),nb=8,ctr=Math.floor(rnd()*(TT-10))+5;let g=0;while(bins.size<nb&&g<400){g++;const t=rnd()<b?ctr+Math.round((rnd()-.5)*(2+ (1-b)*14)):Math.floor(rnd()*TT);if(t>=0&&t<TT)bins.add(t)}
+ let h='';for(let n=0;n<NN;n++)for(let t=0;t<TT;t++){const on=nodes.includes(n)&&bins.has(t);h+=`<i class="${on?'on':(rnd()<.4?'ctx':'')}"></i>`}gd.innerHTML=h};
+$('beta').addEventListener('input',drawGrid);$('kappa').addEventListener('input',drawGrid);drawGrid();
 
 /* pipeline glow */
 const lanes=[...document.querySelectorAll('#laneG .box'),...document.querySelectorAll('#laneD .box')];let gi=0;
